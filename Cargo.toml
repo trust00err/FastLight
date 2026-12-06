@@ -14,3 +14,7 @@ path = "demoview/demo.rs"
 [[bin]]
 name = "demo-temple"
 path = "demo-temple/demo.rs"
+
+[[bin]]
+name = "demo-lightfield"
+path = "demo-lightfield/demo.rs"
