@@ -8,7 +8,7 @@
 
 mod engine;
 
-use engine::{Pos, Voxel, update_scene};
+use engine::{Pos, Voxel, link_neighbors, update_scene};
 use std::collections::HashMap;
 use std::io::{self, IsTerminal, Write};
 use std::thread::sleep;
@@ -76,17 +76,6 @@ fn build_room() -> HashMap<Pos, Voxel> {
     }
 
     scene
-}
-
-/// Finds the neighbours for every block of the scene.
-///
-/// A snapshot is used as the lookup table, so the scene is not borrowed twice at
-/// the same time.
-fn link_neighbors(scene: &mut HashMap<Pos, Voxel>) {
-    let snapshot = scene.clone();
-    for voxel in scene.values_mut() {
-        voxel.look_for_neighbors(&snapshot);
-    }
 }
 
 /// Perceived brightness of a colour: the strongest channel.

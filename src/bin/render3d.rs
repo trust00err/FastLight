@@ -17,7 +17,7 @@
 #[path = "../engine.rs"]
 mod engine;
 
-use engine::{Pos, Voxel, update_scene};
+use engine::{Pos, Voxel, link_neighbors, update_scene};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufWriter, IsTerminal, Write};
@@ -106,14 +106,6 @@ fn build_scene() -> HashMap<Pos, Voxel> {
     }
 
     scene
-}
-
-/// Fills in the neighbour lists of every block.
-fn link_neighbors(scene: &mut HashMap<Pos, Voxel>) {
-    let snapshot = scene.clone();
-    for voxel in scene.values_mut() {
-        voxel.look_for_neighbors(&snapshot);
-    }
 }
 
 /// Returns `true` for blocks that make up the stone shell.
