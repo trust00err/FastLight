@@ -38,9 +38,17 @@ pub struct Voxel {
     /// How much of this block's light reaches the next block (0.0..=1.0).
     pub distro_weight: f32,
     /// Current light colour of the block, one value per RGB channel.
-    pub color: [u8; 3],
+    pub color: [f32; 3],
     /// Positions of all existing axis-aligned neighbours.
     pub neighbors: Vec<Pos>,
+}
+
+fn to_linear(srgb: f32) -> f32 {
+    (srgb.clamp(0.0, 255.0) / 255.0).powf(2.2)
+}
+
+fn to_srgb(linear: f32) -> f32 {
+    linear.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0
 }
 
 impl Voxel {
@@ -48,7 +56,7 @@ impl Voxel {
     ///
     /// `neighbors` starts empty; call [`Voxel::look_for_neighbors`] once the
     /// scene is built to fill it in.
-    pub fn new(pos: Pos, weight: f32, distro_weight: f32, color: [u8; 3]) -> Self {
+    pub fn new(pos: Pos, weight: f32, distro_weight: f32, color: [f32; 3]) -> Self {
         Self {
             pos,
             weight,
@@ -85,7 +93,7 @@ impl Voxel {
     fn spread(&self) -> [f32; CHANNELS] {
         let mut light = [0.0f32; CHANNELS];
         for c in 0..CHANNELS {
-            light[c] = self.color[c] as f32 * self.distro_weight;
+            light[c] = to_linear(self.color[c]) * self.distro_weight;
         }
         light
     }
@@ -97,7 +105,7 @@ impl Voxel {
     fn own_light(&self) -> [f32; CHANNELS] {
         let mut light = [0.0f32; CHANNELS];
         for c in 0..CHANNELS {
-            light[c] = self.color[c] as f32 * self.weight;
+            light[c] = to_linear(self.color[c]) * self.weight;
         }
         light
     }
@@ -105,10 +113,11 @@ impl Voxel {
     /// Computes the colour this block would have after one propagation step,
     /// without changing the block.
     ///
-    /// For every channel the result is the maximum of the light the block emits
-    /// by itself and the light arriving from all neighbours, clamped back into
-    /// the `u8` range.
-    pub fn next_color(&self, scene: &HashMap<Pos, Voxel>) -> [u8; 3] {
+    /// For every channel the result is the brightest of the light the block emits
+    /// by itself and the light arriving from all neighbours, clamped to the
+    /// `0..=255` range the colours use. Colours stay `f32` so a beam can fade
+    /// smoothly instead of snapping to whole numbers at every step.
+    pub fn next_color(&self, scene: &HashMap<Pos, Voxel>) -> [f32; 3] {
         let own = self.own_light();
         let mut incoming = [0.0f32; CHANNELS];
 
@@ -119,15 +128,14 @@ impl Voxel {
 
             let light = neighbor.spread();
             for c in 0..CHANNELS {
-                // Python's `max(incoming[c], light[c])`.
                 incoming[c] = incoming[c].max(light[c]);
             }
         }
 
-        let mut color = [0u8; CHANNELS];
+        let mut color = [0.0f32; CHANNELS];
         for c in 0..CHANNELS {
-            let lit = own[c].max(incoming[c]);
-            color[c] = lit.clamp(0.0, u8::MAX as f32) as u8;
+            let linear_result = own[c].max(incoming[c]);
+            color[c] = to_srgb(linear_result);
         }
         color
     }
@@ -152,8 +160,8 @@ impl fmt::Display for Voxel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "LightVoxel(Pos={:?}, Light={:?})",
-            self.pos, self.color
+            "LightVoxel(Pos={:?}, Light=[{:.0}, {:.0}, {:.0}])",
+            self.pos, self.color[0], self.color[1], self.color[2]
         )
     }
 }

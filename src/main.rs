@@ -28,20 +28,20 @@ const STONE_DISTRO: f32 = 0.22;
 struct Torch {
     /// Where the torch stands.
     pos: Pos,
-    /// Colour the torch emits.
-    color: [u8; 3],
+    /// Colour the torch emits, one value per RGB channel in `0..=255`.
+    color: [f32; 3],
 }
 
 /// The torches of the demo scene.
 const TORCHES: [Torch; 4] = [
     // Red torch in the far-left corner.
-    Torch { pos: [1, 1, 1], color: [255, 40, 20] },
+    Torch { pos: [1, 1, 1], color: [255.0, 40.0, 20.0] },
     // Green torch in the far-right corner.
-    Torch { pos: [25, 1, 1], color: [40, 255, 70] },
+    Torch { pos: [25, 1, 1], color: [40.0, 255.0, 70.0] },
     // Blue torch in the near-right corner.
-    Torch { pos: [25, 1, 11], color: [60, 90, 255] },
+    Torch { pos: [25, 1, 11], color: [60.0, 90.0, 255.0] },
     // Warm white torch in the near-left corner.
-    Torch { pos: [1, 1, 11], color: [255, 220, 150] },
+    Torch { pos: [1, 1, 11], color: [255.0, 220.0, 150.0] },
 ];
 
 /// Builds the room: stone floor and stone walls, air inside, torches on top.
@@ -56,10 +56,10 @@ fn build_room() -> HashMap<Pos, Voxel> {
 
                 let voxel = if is_stone {
                     // Stone does not shine and barely passes light on.
-                    Voxel::new([x, y, z], 0.0, STONE_DISTRO, [0, 0, 0])
+                    Voxel::new([x, y, z], 0.0, STONE_DISTRO, [0.0, 0.0, 0.0])
                 } else {
                     // Air carries light without emitting its own.
-                    Voxel::new([x, y, z], 0.0, AIR_DISTRO, [0, 0, 0])
+                    Voxel::new([x, y, z], 0.0, AIR_DISTRO, [0.0, 0.0, 0.0])
                 };
 
                 scene.insert([x, y, z], voxel);
@@ -90,7 +90,7 @@ fn link_neighbors(scene: &mut HashMap<Pos, Voxel>) {
 }
 
 /// Perceived brightness of a colour: the strongest channel.
-fn brightness(color: [u8; 3]) -> u8 {
+fn brightness(color: [f32; 3]) -> f32 {
     color[0].max(color[1]).max(color[2])
 }
 
@@ -98,9 +98,9 @@ fn brightness(color: [u8; 3]) -> u8 {
 ///
 /// For every column `(x, z)` the brightest block is taken, so torches, the floor
 /// and the walls all show up in one flat top view.
-fn top_view(scene: &HashMap<Pos, Voxel>) -> Vec<Vec<[u8; 3]>> {
+fn top_view(scene: &HashMap<Pos, Voxel>) -> Vec<Vec<[f32; 3]>> {
     let (w, _, d) = SIZE;
-    let mut rows = vec![vec![[0u8; 3]; w as usize]; d as usize];
+    let mut rows = vec![vec![[0.0f32; 3]; w as usize]; d as usize];
 
     for (pos, voxel) in scene {
         let row = &mut rows[pos[2] as usize][pos[0] as usize];
@@ -117,7 +117,7 @@ fn top_view(scene: &HashMap<Pos, Voxel>) -> Vec<Vec<[u8; 3]>> {
 /// With `ansi` every cell is painted with a 24-bit background colour, otherwise
 /// the brightness is mapped onto an ASCII gradient so the frame also reads well
 /// in logs and pipes.
-fn render(rows: &[Vec<[u8; 3]>], ansi: bool) -> String {
+fn render(rows: &[Vec<[f32; 3]>], ansi: bool) -> String {
     const RAMP: [char; 10] = [' ', '.', ':', '-', '=', '+', '*', '#', '%', '@'];
 
     let mut out = String::new();
@@ -127,10 +127,12 @@ fn render(rows: &[Vec<[u8; 3]>], ansi: bool) -> String {
             if ansi {
                 out.push_str(&format!(
                     "\x1b[48;2;{};{};{}m  \x1b[0m",
-                    cell[0], cell[1], cell[2]
+                    cell[0].clamp(0.0, 255.0) as u8,
+                    cell[1].clamp(0.0, 255.0) as u8,
+                    cell[2].clamp(0.0, 255.0) as u8
                 ));
             } else {
-                let step = brightness(*cell) as usize * (RAMP.len() - 1) / 255;
+                let step = (brightness(*cell).clamp(0.0, 255.0) as usize) * (RAMP.len() - 1) / 255;
                 out.push(RAMP[step]);
                 out.push(RAMP[step]);
             }
@@ -195,10 +197,14 @@ fn main() {
     // The brightest block of the scene, printed with the engine's own `repr`.
     let brightest = scene
         .values()
-        .max_by_key(|voxel| brightness(voxel.color))
+        .max_by(|a, b| {
+            brightness(a.color)
+                .partial_cmp(&brightness(b.color))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
         .expect("scene is never empty");
 
-    let lit = scene.values().filter(|v| brightness(v.color) > 0).count();
+    let lit = scene.values().filter(|v| brightness(v.color) > 0.0).count();
     println!("brightest: {}", brightest.repr());
     println!("lit blocks: {lit} / {}", scene.len());
 }
